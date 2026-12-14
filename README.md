@@ -2,7 +2,11 @@
 
 A small, readable **Retrieval-Augmented Generation (RAG)** pipeline in Python. It answers questions about your own `.txt` / `.md` documents and cites the files it used.
 
-It runs **offline with no API key** (extractive answers). Set `ANTHROPIC_API_KEY` and it uses an LLM to write the answer from the retrieved passages.
+It runs **offline with no API key** (extractive answers). Connect an LLM and it writes the answer from the retrieved passages. Supported backends, in priority order:
+
+1. **FreeLLMAPI** (or any OpenAI-compatible endpoint), via `FREELLMAPI_BASE_URL`
+2. **Anthropic API**, via `ANTHROPIC_API_KEY`
+3. **Offline fallback**: returns the best-matching sentence
 
 ## How it works
 
@@ -32,12 +36,27 @@ python src/main.py                           # interactive mode
 python src/main.py --docs path/to/your/docs  # use your own documents
 ```
 
-Optional LLM answers:
+### Optional: LLM answers
+
+**Option A: FreeLLMAPI (free-tier proxy).** [FreeLLMAPI](https://github.com/tashfeenahmed/freellmapi) by tashfeenahmed (MIT license) is a self-hosted proxy that exposes several free LLM tiers behind one OpenAI-compatible `/v1` endpoint. Run it following its README, add your provider keys in its dashboard, then:
+
+```bash
+export FREELLMAPI_BASE_URL=http://localhost:3001/v1   # your FreeLLMAPI address
+export FREELLMAPI_KEY=your_proxy_key                  # if your proxy requires one
+export FREELLMAPI_MODEL=auto                          # optional; check its docs for model names
+python src/main.py -q "How do I evaluate retrieval?"
+```
+
+This project only calls the proxy over HTTP. It does not include FreeLLMAPI's code. Free tiers have rate limits and each provider's own terms apply; keep it for personal and learning use.
+
+**Option B: Anthropic API.**
 
 ```bash
 export ANTHROPIC_API_KEY=your_key
 python src/main.py -q "How do I evaluate retrieval?"
 ```
+
+If the chosen LLM is unreachable, the app falls back to the offline answer instead of crashing.
 
 ## Use it from Python
 
@@ -65,7 +84,7 @@ pytest -q
 
 ## Tech stack
 
-Python, scikit-learn, Anthropic API (optional), pytest
+Python, scikit-learn, FreeLLMAPI / Anthropic API (optional), pytest
 
 ## Author
 

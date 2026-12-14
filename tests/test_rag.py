@@ -39,3 +39,42 @@ def test_unrelated_question_says_unknown(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     result = RAGPipeline(str(DOCS)).ask("zzzz qqqq")
     assert "don't know" in result["answer"].lower()
+
+
+def test_freellmapi_backend(monkeypatch):
+    """A fake OpenAI-compatible server stands in for a FreeLLMAPI proxy."""
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    seen = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            seen["path"], seen["auth"], seen["prompt"] = self.path, self.headers.get("Authorization"), body["messages"][0]["content"]
+            out = json.dumps({"choices": [{"message": {"content": "proxy answer"}}]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(out)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("FREELLMAPI_BASE_URL", f"http://127.0.0.1:{server.server_port}/v1")
+    monkeypatch.setenv("FREELLMAPI_KEY", "test-key")
+    result = RAGPipeline(str(DOCS)).ask("What does TF-IDF do?")
+    server.shutdown()
+    assert result["answer"] == "proxy answer"
+    assert seen["path"] == "/v1/chat/completions"
+    assert seen["auth"] == "Bearer test-key"
+    assert "Context:" in seen["prompt"]
+
+
+def test_unreachable_proxy_falls_back(monkeypatch):
+    monkeypatch.setenv("FREELLMAPI_BASE_URL", "http://127.0.0.1:9/v1")
+    result = RAGPipeline(str(DOCS)).ask("What does TF-IDF do?")
+    assert "LLM unavailable" in result["answer"]
